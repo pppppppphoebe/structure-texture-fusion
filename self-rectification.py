@@ -126,8 +126,8 @@ out_dir = "./workdir/exp/"
 texture_dir = './images/Texture'
 texture_name_list = get_jpg_filenames(texture_dir)
 
-logo_dir = "./images/clear_logo_img/"
-mask_dir = "./images/clear_logo_mask/"
+logo_dir = "./images/logo/"
+mask_dir = "./images/mask/"
 logo_name_list = get_jpg_filenames(logo_dir)
 
 #加入noise擾動的量
