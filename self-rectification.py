@@ -173,7 +173,7 @@ for logo_name in logo_name_list:
     P=30
 
     ## Structure-preserving Inversion
-    editor = MutualSelfAttentionControlInversion(P, layer_idx=layer_idx, ref_num=1,mask_path=logo_mask_path,save_path=os.path.join(out_dir, f"{logo_name}_inversion_{1}"),inject_v=True)  # inversion target with target itself.
+    editor = MutualSelfAttentionControlInversion(P, layer_idx=layer_idx, ref_num=1,mask_path=logo_mask_path,save_path=os.path.join(out_dir, f"{logo_name}_inversion_{1}"))#,inject_v=True)  # inversion target with target itself.
     regiter_attention_editor_diffusers(model, editor,controller = None)
     start_code_tgt, _ = model.invert(target_image, "", num_inference_steps=50, return_intermediates=True, ref_intermediate_latents=latents_list_target_self)
     editor.save_lap_value(os.path.join(out_dir, f"lapvar_{logo_name}_1.xlsx"))
@@ -191,7 +191,7 @@ for logo_name in logo_name_list:
         S1 = 20
 
         ## Fine-Tetxure Sampling
-        editor = MutualSelfAttentionControl(50,  layer_idx=layer_idx, ref_num=ref_num,mask_path=logo_mask_path,threshold=None)
+        editor = MutualSelfAttentionControl(S1,  layer_idx=layer_idx, ref_num=ref_num,mask_path=logo_mask_path,threshold=None)
         regiter_attention_editor_diffusers(model, editor, controller = None)
         start_code = torch.cat([start_code_ref, start_code_tgt])
         image_masactrl = model([""] * (ref_num) + [""],latents=start_code,ref_intermediate_latents=latents_list_ref)
