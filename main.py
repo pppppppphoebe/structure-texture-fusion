@@ -70,7 +70,6 @@ def add_noise(path,noise_level,output,mask_path,only_bg = False):
     mask = mask.convert("L").resize((height,width))
     mask_array = np.array(mask) / 255.0  
     mask_array = np.expand_dims(mask_array, axis=-1) 
-
     noise = np.random.randint(-noise_level, noise_level, (height, width, channels), dtype=np.int16)
 
     if only_bg:
@@ -88,54 +87,20 @@ def get_jpg_filenames(folder_path):
         if file.lower().endswith('.jpg'):  # 检查是否是 .jpg 文件（忽略大小写）
             jpg_files.append(os.path.splitext(file)[0])
     return jpg_files
-    
-def save_experiment_log(excel_path, logs):
-    """
-    將實驗資料存到 Excel 檔 (xlsx).
-    
-    excel_path: 輸出檔名 (str), e.g. "my_experiments.xlsx"
-    logs: list of dict，每個 dict 代表一筆紀錄.
-        範例: 
-        logs = [
-          {
-            "step_start_injection": 10,
-            "difference": 0.1234,
-            "clip_score": 0.88,
-            "ssim": 0.91,
-            "lpips": 0.12,
-            "deltaE": 3.45,
-          },
-          ...
-        ]
-    """
-    # 將 logs 轉成 DataFrame
-    df = pd.DataFrame(logs)
-    
-    df.to_excel(excel_path, index=False)
-    print(f"已儲存實驗紀錄到 {excel_path}")
 
 # ================================== change config here! ========================================
 
-P1,P2 = 50,50
-S1,S2 = 50,50
-thres1,thres2 = 0,0
-res_block = "res_block1"
-attn_block = ""#"attn_block89"
-inv = False
-
 # 圖片存放位置
 out_dir = "./workdir/exp/"
-res_feature_dir = "./workdir/resblock_feature/"
 
-logo_name = "genshin_01"#"mcdonald_01" 
-texture_name = "quilted_01"#"fabric_12" #"yarn_01"
+logo_name = "esso"
+texture_name = "quilted_01"
 texture_dir = './images/Texture'
-texture_name_list = get_jpg_filenames(texture_dir)
 
-target_image_path = os.path.join("./images/Logo/", f"{logo_name}.jpg") #'./images/Logo/adidas_02.jpg'
-logo_mask_path = os.path.join("./images/mask/", f"{logo_name}.jpg") #'./images/mask/adidas_02.jpg'
+target_image_path = os.path.join("./images/logo/", f"{logo_name}.jpg") #'./images/Logo/adidas_02.jpg'
+logo_mask_path = os.path.join("./images/mask/", f"{logo_name}_mask.png") #'./images/mask/adidas_02.jpg'
 
-#加入noise擾動的量
+#加入noise的程度
 noise_level = 60
 
 # 建構一個新資料夾儲存Result
@@ -144,20 +109,11 @@ sample_count = len(os.listdir(out_dir))
 out_dir = os.path.join(out_dir, f"Sample_{sample_count}_{logo_name}_e5")
 os.makedirs(out_dir, exist_ok=True)
 
-#Logo
+# Logo
 add_noise(target_image_path,noise_level,os.path.join(out_dir, f"target.jpg"),logo_mask_path)
 target_image = load_image(os.path.join(out_dir, f"target.jpg"), 512, device)
 
-#Block
-block1_res = [0,1] 
-block2_res = [2,3]
-block3_res = [4,5]
-block4_res = [6,7]
-block6_res = [10,11,12]
-block7_res = [13,14,15]
-block8_res = [16,17,18]
-block9_res = [19,20,21]
-
+# Unet_Self-attention Block ID
 block1_attn = [0,1]
 block2_attn = [2,3]
 block3_attn = [4,5]
@@ -178,22 +134,18 @@ model = MasaCtrlPipeline.from_pretrained(model_path, scheduler=scheduler).to(dev
 model.enable_model_cpu_offload(gpu_id=1)
 
 
-## 1. invert references (取得參考圖片的原始雜訊圖)
-ref_images = torch.cat( rotate_image(os.path.join(texture_dir, f"{texture_name}.jpg"),angles=[0]), dim=0)
-ref_num = ref_images.shape[0]
-save_image(ref_images, os.path.join(out_dir, f"{texture_name}.jpg"), normalize=True)
-start_code_ref, latents_list_ref = model.invert(ref_images, [""] * ref_num, num_inference_steps=50, return_intermediates=True)
-
-## 2. invert target to get IR (取得目標圖片的原始雜訊)
+## Stage1 : (a) Get Target Latent
 _, latents_list_target_self = model.invert(target_image, "", num_inference_steps=50, return_intermediates=True)
 
-## 3. 跑過一次完整嵌入logo的inversion流程，找到差值最低處的step
+model.enable_sequential_cpu_offload()
+
+## Stage1 : (b) Injection Step Determination
 editor = MutualSelfAttentionControlInversion(50, layer_idx=layer_idx, ref_num=1,mask_path=logo_mask_path,save_path=os.path.join(out_dir, "inversion_{0}"),inject_v=True)
 regiter_attention_editor_diffusers(model, editor,controller = None)
 start_code_tgt, latents_x = model.invert(target_image, "", num_inference_steps=50, return_intermediates=True, ref_intermediate_latents=latents_list_target_self)
-editor.save_lap_value(P1,os.path.join(out_dir, f"sharpness_{logo_name}_1.xlsx"))
+#editor.save_lap_value(os.path.join(out_dir, f"sharpness_{logo_name}_1.xlsx"))
 
-## get p
+# find P
 sharpness_values = editor.get_step_value().to_numpy()
 peaks, _ = scipy.signal.find_peaks(sharpness_values)
 if len(peaks) > 0:
@@ -204,47 +156,22 @@ print("best_peak: ",best_peak)
 thres = editor.getDownSampleBlockSharpness(best_peak)
 P = best_peak
 
+## Stage2 : Structure-Preserving Inversion 
 editor = MutualSelfAttentionControlInversion(P, layer_idx=layer_idx, ref_num=1,mask_path=logo_mask_path,save_path=os.path.join(out_dir, "inversion_{0}"),inject_v=True)
 regiter_attention_editor_diffusers(model, editor,controller = None)
 start_code_tgt, latents_x = model.invert(target_image, "", num_inference_steps=50, return_intermediates=True, ref_intermediate_latents=latents_list_target_self)
-editor.save_lap_value(P1,os.path.join(out_dir, f"sharpness_{logo_name}_2.xlsx"))
+#editor.save_lap_value(os.path.join(out_dir, f"sharpness_{logo_name}_2.xlsx"))
 
+## Stage3 : (a) Get texture Latent
+ref_images = torch.cat( rotate_image(os.path.join(texture_dir, f"{texture_name}.jpg"),angles=[0]), dim=0)
+ref_num = ref_images.shape[0]
+save_image(ref_images, os.path.join(out_dir, f"{texture_name}.jpg"), normalize=True)
+start_code_ref, latents_list_ref = model.invert(ref_images, [""] * ref_num, num_inference_steps=50, return_intermediates=True)
 start_code = torch.cat([start_code_ref, start_code_tgt])
+
+## Stage3 : (b) Texture-Driven Sampling
 editor = MutualSelfAttentionControl(50,  layer_idx=layer_idx, ref_num=ref_num,mask_path=logo_mask_path,threshold=thres) #layer_idx=block1_attn
 regiter_attention_editor_diffusers(model, editor, controller = None)
 image_masactrl,_,latents_x = model([""] * (ref_num) + [""],latents=start_code,ref_intermediate_latents=latents_list_ref,return_intermediates=True)
 save_image(image_masactrl[-1:], os.path.join(out_dir, f"result_{texture_name}.jpg"))
-editor.save_lap_value(P1,os.path.join(out_dir, f"sharpness_{logo_name}_sampling.xlsx"))
-
-'''
-i=0
-for latent in latents_x:
-    img = model.latent2image(latent,return_type="pt")
-    if img.shape[0] == 2:
-        save_image(img[1], os.path.join(out_dir, f"latent_{i}.jpg"), normalize=True)
-    else:
-        save_image(img, os.path.join(out_dir, f"latent_{i}.jpg"), normalize=True)
-    i= i+1
-
-
-# 記錄所有p值情況下，latent niose是否在difference最小處有最佳的維持顏色以及結構效果....
-
-
-for p in range(1,51):
-
-    experiment_data.append({
-        "step": p,
-        "ssim": compute_ssim(os.path.join(out_dir,  f"latent_{p}.jpg"),target_image_path),
-        "lpips": compute_lpips(os.path.join(out_dir,  f"latent_{p}.jpg"),target_image_path),
-        "deltaE": compute_deltaE(os.path.join(out_dir,  f"latent_{p}.jpg"),target_image_path),       
-    })
-
-save_experiment_log(os.path.join(out_dir,"e1.xlsx"), experiment_data)   
-'''
-
-
-
- 
-
-
-
+#editor.save_lap_value(os.path.join(out_dir, f"sharpness_{logo_name}_sampling.xlsx"))
