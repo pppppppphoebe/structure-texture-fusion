@@ -35,9 +35,9 @@ This will generate one result using the specified configuration.
 
 ---
 
-### 🔹 2. Batch Generation (Multiple Logo-Texture Pairs)
+### 🔹 2. Multiple Image Generation (Logo-Texture Pairs)
 
-To generate results for multiple logo-texture pairs at once:
+To generate multiple results by iterating over multiple logo-texture pairs:
 
 1. Edit `config_main_all.py` and specify:
    - The **folder path** for logo images
@@ -50,4 +50,4 @@ To generate results for multiple logo-texture pairs at once:
 python main_all.py
 ```
 
-This will automatically process all defined logo-texture combinations and save the results.
+This will loop over all defined image pairs and generate the results one by one.
