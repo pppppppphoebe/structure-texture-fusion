@@ -1,8 +1,10 @@
 import cv2
+import os
 import numpy as np
 import torch
 from einops import rearrange
 import pandas as pd
+from PIL import Image
 #from torchmetrics.image.ssim import SSIM
 import torch.nn.functional as F
 
@@ -15,7 +17,7 @@ class MutualSelfAttentionControl(AttentionBase):
         "SDXL": 70
     }
 
-    def __init__(self, start_step=4, start_layer=10, ref_num=1, layer_idx=None, step_idx=None, total_steps=50,threshold=None, mask_path=None, model_type="SD",attn_mask=False):
+    def __init__(self, start_step=4, start_layer=10, ref_num=1, layer_idx=None, step_idx=None, total_steps=50,threshold=None, mask_path=None,is_save = False,save_path= None, model_type="SD",attn_mask=False):
         """
         Mutual self-attention control for Stable-Diffusion model
         Args:
@@ -45,6 +47,14 @@ class MutualSelfAttentionControl(AttentionBase):
         self.df_clearity = None
         self.step_clearity = []
 
+        #紀錄logo attention
+        self.lattn_image = []
+        self.save_path = save_path
+        self.is_save = is_save
+
+        if is_save and not os.path.exists(self.save_path):
+            os.makedirs(self.save_path)
+
         print("MasaCtrl at denoising steps: ", self.step_idx)
         print("MasaCtrl at U-Net layers: ", self.layer_idx)
         print("ref_num = ", self.ref_num)
@@ -52,11 +62,22 @@ class MutualSelfAttentionControl(AttentionBase):
         # new add
         self.mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
 
+    def save_logo_attn(self):
+        concatenated_image = np.concatenate([np.array(img) for img in self.lattn_image], axis=1)
+        result_image = Image.fromarray(concatenated_image)
+        filename = f"attnmap_{self.cur_step}.jpg"
+        full_save_path = os.path.join(self.save_path, filename)
+        result_image = result_image.convert("L")
+        result_image.save(full_save_path)
+        #print(f"Self-attention components saved as {full_save_path}")
+
+        self.lattn_image = []
+
     def record_lap_var(self,variance,cur_layer):
         self.step_clearity.append(variance)
         #將數值記錄下來
         if cur_layer == self.total_layers - 1:
-            #self.save_logo_attn()
+            self.save_logo_attn()
             if self.df_clearity is None:
                 m_list = list(range(0, self.total_layers))
                 self.df_clearity = pd.DataFrame([self.step_clearity], columns=m_list)
@@ -76,16 +97,13 @@ class MutualSelfAttentionControl(AttentionBase):
             logo_attn = cv2.resize(logo_attn, (64, 64), interpolation=cv2.INTER_LINEAR)
         
         laplacian = cv2.Laplacian(logo_attn, cv2.CV_64F)  
-        variance = laplacian.var()  
+        variance = laplacian.var()
+
+        if  self.is_save:
+            self.lattn_image.append(logo_attn)
 
         if cur_layer in [0,1,2,3] :
             self.clearity_total = self.clearity_total + float(variance)
-
-
-        # 判斷是否sharpness>threshold
-        # if cur_layer == self.total_layers-1 and self.threshold is not None and self.clearity_total > self.threshold:
-        #     self.step_idx = list(range(self.cur_step, self.total_steps))
-        #     print("start embedded at ",self.cur_step+1)
 
         if cur_layer == self.total_layers-1 :
             self.clearity_total = 0
@@ -100,7 +118,7 @@ class MutualSelfAttentionControl(AttentionBase):
         length = int(np.sqrt(size.item()))
 
         mask_resized = cv2.resize(self.mask, (length, length), interpolation=cv2.INTER_LINEAR)
-        mask_binary = (mask_resized > 100).astype(np.float32)
+        mask_binary = (mask_resized > 150).astype(np.float32)
         mask = torch.tensor(mask_binary)
         mask = mask.reshape(size)
         mask = mask.to(DEVICE)
@@ -119,7 +137,7 @@ class MutualSelfAttentionControl(AttentionBase):
         length = int(np.sqrt(size.item()))
 
         mask_resized = cv2.resize(self.mask, (length, length), interpolation=cv2.INTER_LINEAR)
-        mask_binary = (mask_resized > 100).astype(np.float32)
+        mask_binary = (mask_resized > 150).astype(np.float32)
         mask = torch.tensor(mask_binary)
         mask = mask.reshape(size)
         mask = mask.to(DEVICE)
@@ -200,15 +218,18 @@ class MutualSelfAttentionControl(AttentionBase):
             return super().forward(q, k, v, sim, attn, is_cross, place_in_unet, num_heads, **kwargs) ,attn
 
         out_c_ref = super().forward(q[:num_heads * self.ref_num], k[:num_heads * self.ref_num], v[:num_heads * self.ref_num], sim[:num_heads*self.ref_num][:num_heads*self.ref_num], attn[:num_heads*self.ref_num][:num_heads*self.ref_num], is_cross, place_in_unet, num_heads, **kwargs)
+        logo_attn = self.logo_attention(attn[num_heads * self.ref_num:])
+        sharpness = self.logo_laplacian_var(logo_attn,self.cur_att_layer // 2)
+        self.record_lap_var(sharpness,self.cur_att_layer//2)
         
         if self.attn_mask:
             out_c_tgt,attn = self.attn_batch_mask(q[num_heads * self.ref_num:], k[:num_heads * self.ref_num], v[:num_heads * self.ref_num], sim[:num_heads * self.ref_num], attn, is_cross, place_in_unet, num_heads, **kwargs)
         else: 
             out_c_tgt,attn = self.attn_batch(q[num_heads * self.ref_num:], k[:num_heads * self.ref_num], v[:num_heads * self.ref_num], sim[:num_heads * self.ref_num], attn, is_cross, place_in_unet, num_heads, **kwargs)
         
-        logo_attn = self.logo_attention(attn)
-        sharpness = self.logo_laplacian_var(logo_attn,self.cur_att_layer // 2)
-        self.record_lap_var(sharpness,self.cur_att_layer//2)
+        # logo_attn = self.logo_attention(attn)
+        # sharpness = self.logo_laplacian_var(logo_attn,self.cur_att_layer // 2)
+        # self.record_lap_var(sharpness,self.cur_att_layer//2)
                     
         out = torch.cat([out_c_ref, out_c_tgt], dim=0)
 

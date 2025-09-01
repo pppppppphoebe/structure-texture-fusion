@@ -191,10 +191,11 @@ class MasaCtrlPipeline(StableDiffusionPipeline):
 
             latents_list.append(latents)
             pred_x0_list.append(pred_x0)
+            #pred_x0_list.append(noise_pred)
 
         image = self.latent2image(latents, return_type="pt")
         if return_intermediates:
-            pred_x0_list = [self.latent2image(img, return_type="pt") for img in pred_x0_list]
+            #pred_x0_list = [self.latent2image(img, return_type="pt") for img in pred_x0_list]
             #latents_list = [self.latent2image(img, return_type="pt") for img in latents_list]
             return image, pred_x0_list, latents_list
         return image
@@ -262,13 +263,14 @@ class MasaCtrlPipeline(StableDiffusionPipeline):
   
             latents_list.append(latents)
             pred_x0_list.append(pred_x0)
+            #pred_x0_list.append(noise_pred)
             latents_cur = latents[-1].unsqueeze(0)
 
 
         if return_intermediates:
             # return the intermediate laters during inversion
-            # pred_x0_list = [self.latent2image(img, return_type="pt") for img in pred_x0_list]
-            return latents, latents_list
+            #pred_x0_list = [self.latent2image(img, return_type="pt") for img in pred_x0_list]
+            return latents, latents_list, pred_x0_list
         return latents, start_latents
 
 

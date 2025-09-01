@@ -8,6 +8,7 @@ import pandas as pd
 from tqdm import tqdm
 import numpy as np
 from PIL import Image
+import config_main
 import scipy.signal
 from einops import rearrange
 import torch.nn.functional as F
@@ -38,16 +39,6 @@ def load_image(image_path, res, device):
     image = image.to(device)
     return image
 
-def process_lab_image(image_path, output_path=None):
-    image = cv2.imread(image_path)
-    lab_image = cv2.cvtColor(image, cv2.COLOR_BGR2LAB)
-    l_channel, a_channel, b_channel = cv2.split(lab_image)
-    l_channel_eq = cv2.equalizeHist(l_channel)
-    lab_image_eq = cv2.merge((l_channel_eq, a_channel, b_channel))
-    processed_image = cv2.cvtColor(lab_image_eq, cv2.COLOR_LAB2BGR)
-    if output_path:
-        cv2.imwrite(output_path, processed_image)
-
 def rotate_image(image_path, angles):
     """
     angles (list): 要旋轉得角度（例如 [45, 90, 180]）。
@@ -59,31 +50,6 @@ def rotate_image(image_path, angles):
         rotated_tensors.append(rotated_image)
 
     return rotated_tensors
-
-def save_records_to_txt(l2 =None, lpips = 0, clip = 0, file_dir=None, is_Logo=True):
-    
-    filename = "texture.txt"
-    if is_Logo:
-        filename = "logo.txt"       
-    with open(os.path.join(out_dir, filename), 'w') as file:
-        file.writelines(f"L2:{l2}\n")
-        file.writelines(f"LPIPS:{lpips}\n")
-        file.writelines(f"CLIP:{clip}\n")
-    
-    print(f"{filename} saved to {file_dir}")
-
-def save_similarity(startstep,endstep,lipis_values,l2_values,clip_values,filepath):
-    steps = list(range(startstep, endstep-1))  # Step从15到35
-
-    # 创建一个字典来存放数据
-    data = {
-        'Step': steps,
-        'Lipis': lipis_values,
-        'L2': l2_values,
-        'Clip': clip_values
-    }
-    df = pd.DataFrame(data)
-    df.to_excel(filepath, index=False)
 
 
 def add_noise(path,noise_level,output,mask_path,only_bg = False):
@@ -118,41 +84,20 @@ def get_jpg_filenames(folder_path):
     return jpg_files
     
 
-# ================================== change config here! ========================================
+## preprocessing
 
-# 圖片存放位置
-out_dir = "./workdir/exp/"
-
-texture_dir = './images/Texture'
-texture_name_list = get_jpg_filenames(texture_dir)
-
-logo_dir = "./images/logo/"
-mask_dir = "./images/mask/"
-logo_name_list = get_jpg_filenames(logo_dir)
-
-#加入noise擾動的量
-noise_level = 60
+#取得資料夾中所有配對的檔案圖片
+texture_name_list = get_jpg_filenames(config_main.texture_dir)
+logo_name_list = get_jpg_filenames(config_main.logo_dir)
 
 # 建構一個新資料夾儲存Result
+os.makedirs(config_main.out_dir, exist_ok=True)
+sample_count = len(os.listdir(config_main.out_dir))
+out_dir = os.path.join(config_main.out_dir, f"Sample_{sample_count}")
 os.makedirs(out_dir, exist_ok=True)
-sample_count = len(os.listdir(out_dir))
-out_dir = os.path.join(out_dir, f"Sample_{sample_count}")
-os.makedirs(out_dir, exist_ok=True)
-
-#Block aligned with these attention layers
-block1_attn = [0,1]
-block2_attn = [2,3]
-block3_attn = [4,5]
-block7_attn = [7,8,9]
-block8_attn = [10,11,12]
-block9_attn = [13,14,15]
-
-#Setting the self-attention layer to embed 𝑘 and 𝑣
-layer_idx = block8_attn+block9_attn
-
-# ================================== config end ========================================
 
 ## 0. prepare 準備模型
+
 model_path = "CompVis/stable-diffusion-v1-4"
 scheduler = DDIMScheduler(beta_start=0.00085, beta_end=0.012, beta_schedule="scaled_linear", clip_sample=False, set_alpha_to_one=False)
 model = MasaCtrlPipeline.from_pretrained(model_path, scheduler=scheduler).to(device)
@@ -163,16 +108,16 @@ model.enable_sequential_cpu_offload()
 for logo_name in logo_name_list:
 
     ## Input Target Image and Mask
-    target_image_name = os.path.join(logo_dir, f"{logo_name}.jpg") 
-    logo_mask_path = os.path.join(mask_dir, f"{logo_name}_mask.png") 
-    add_noise(target_image_name,noise_level,os.path.join(out_dir, f"{logo_name}.jpg"),logo_mask_path)
+    target_image_name = os.path.join(config_main.logo_dir, f"{logo_name}.jpg") 
+    logo_mask_path = os.path.join(config_main.mask_dir, f"{logo_name}_mask.png") 
+    add_noise(target_image_name,config_main.noise_level,os.path.join(out_dir, f"{logo_name}.jpg"),logo_mask_path)
     target_image = load_image(os.path.join(out_dir, f"{logo_name}.jpg"), 512, device)
 
     ## Stage1 : (a) Get Target Latent
     _, latents_list_target_self = model.invert(target_image, "", num_inference_steps=50, return_intermediates=True)
 
     ## Stage2 : (b) Injection Step Determination
-    editor = MutualSelfAttentionControlInversion(50, layer_idx=layer_idx, ref_num=1,mask_path=logo_mask_path,save_path=os.path.join(out_dir, f"{logo_name}_inversion_{0}"),inject_v=True)
+    editor = MutualSelfAttentionControlInversion(50, layer_idx=config_main.layer_idx, ref_num=1,mask_path=logo_mask_path,save_path=os.path.join(out_dir, f"{logo_name}_inversion_{0}"),inject_v=True)
     regiter_attention_editor_diffusers(model, editor,controller = None)
     start_code_tgt, _ = model.invert(target_image, "", num_inference_steps=50, return_intermediates=True, ref_intermediate_latents=latents_list_target_self)
     editor.save_lap_value(os.path.join(out_dir, f"lapvar_{logo_name}_0.xlsx"))
@@ -189,7 +134,7 @@ for logo_name in logo_name_list:
     P = best_peak
 
     ## Stage2 : Structure-preserving Inversion
-    editor = MutualSelfAttentionControlInversion(P, layer_idx=layer_idx, ref_num=1,mask_path=logo_mask_path,save_path=os.path.join(out_dir, f"{logo_name}_inversion_{1}"),inject_v=True)  # inversion target with target itself.
+    editor = MutualSelfAttentionControlInversion(P, layer_idx=config_main.layer_idx, ref_num=1,mask_path=logo_mask_path,save_path=os.path.join(out_dir, f"{logo_name}_inversion_{1}"),inject_v=True)  # inversion target with target itself.
     regiter_attention_editor_diffusers(model, editor,controller = None)
     start_code_tgt, _ = model.invert(target_image, "", num_inference_steps=50, return_intermediates=True, ref_intermediate_latents=latents_list_target_self)
     editor.save_lap_value(os.path.join(out_dir, f"lapvar_{logo_name}_1.xlsx"))
@@ -198,7 +143,7 @@ for logo_name in logo_name_list:
     for texture in texture_name_list:
 
         ## Input Texture Image
-        ref_images = torch.cat( rotate_image(os.path.join(texture_dir, f"{texture}.jpg"),angles=[0]), dim=0 )
+        ref_images = torch.cat( rotate_image(os.path.join(config_main.texture_dir, f"{texture}.jpg"),angles=[0]), dim=0 )
         ref_num = ref_images.shape[0]
         save_image(ref_images, os.path.join(out_dir, f"{texture}.jpg"), normalize=True)
 
@@ -206,7 +151,7 @@ for logo_name in logo_name_list:
         start_code_ref, latents_list_ref = model.invert(ref_images, [""] * ref_num, num_inference_steps=50, return_intermediates=True)
         
         ## Stage3 : (b) Tetxure-Driven Sampling
-        editor = MutualSelfAttentionControl(50,  layer_idx=layer_idx, ref_num=ref_num,mask_path=logo_mask_path,threshold=thres)
+        editor = MutualSelfAttentionControl(50,  layer_idx=config_main.layer_idx, ref_num=ref_num,mask_path=logo_mask_path,threshold=thres)
         regiter_attention_editor_diffusers(model, editor, controller = None)
         start_code = torch.cat([start_code_ref, start_code_tgt])
         image_masactrl = model([""] * (ref_num) + [""],latents=start_code,ref_intermediate_latents=latents_list_ref)

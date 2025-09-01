@@ -17,7 +17,7 @@ class MutualSelfAttentionControlInversion(AttentionBase):
         "SDXL": 70
     }
     def __init__(self, start_step=4, start_layer=10, ref_num=1, layer_idx=None, 
-                 step_idx=None, total_steps=50, save_path=None, mask_path=None, model_type="SD",check = False,inject_v = False):
+                 step_idx=None, total_steps=50, is_save = False, save_path=None, mask_path=None, model_type="SD",check = False,inject_v = False):
         """
         Mutual self-attention control for Stable-Diffusion model
         Args:
@@ -49,7 +49,7 @@ class MutualSelfAttentionControlInversion(AttentionBase):
         #紀錄logo attention
         self.lattn_image = []
         self.save_path = save_path
-        self.is_save = False
+        self.is_save = is_save
 
         #do detection
         self.check = check
@@ -57,7 +57,7 @@ class MutualSelfAttentionControlInversion(AttentionBase):
         #is inject v
         self.inject_v = inject_v
 
-        if not os.path.exists(self.save_path):
+        if is_save and not os.path.exists(self.save_path):
             os.makedirs(self.save_path)
 
         print("MasaCtrl at denoising steps: ", self.step_idx)
@@ -89,7 +89,7 @@ class MutualSelfAttentionControlInversion(AttentionBase):
             logo_attn = cv2.resize(logo_attn, (64, 64), interpolation=cv2.INTER_LINEAR)
 
         #記錄下大小皆為64*64的logo attention
-        if save:
+        if save and self.is_save:
             self.lattn_image.append(logo_attn)
         
         laplacian = cv2.Laplacian(logo_attn, cv2.CV_64F)  
@@ -100,8 +100,9 @@ class MutualSelfAttentionControlInversion(AttentionBase):
     def record_lap_var(self,variance,cur_layer):
         self.step_clearity.append(variance)
         #將數值記錄下來
-        if cur_layer == self.total_layers - 1:
-            self.save_logo_attn()
+        if cur_layer == self.total_layers  - 1:
+            if self.is_save:
+                self.save_logo_attn()
             sum = np.sum([self.step_clearity[idx] for idx in self.layer_idx])
             self.step_clearity.append(sum)
             if self.df_clearity is None:
@@ -120,7 +121,7 @@ class MutualSelfAttentionControlInversion(AttentionBase):
         length = int(np.sqrt(size.item()))
 
         mask_resized = cv2.resize(self.mask, (length, length), interpolation=cv2.INTER_LINEAR)
-        mask_binary = (mask_resized > 100)#.astype(np.float16)
+        mask_binary = (mask_resized > 150)#.astype(np.float16)
         mask = torch.tensor(mask_binary, device=DEVICE)
         mask = mask.reshape(size)
 
@@ -135,14 +136,11 @@ class MutualSelfAttentionControlInversion(AttentionBase):
 
     #new
     def check_logo_attention(self,attn,attn_orig,layer):
-
         attn_tmp = self.logo_attention(attn)
         attn_orig_tmp = self.logo_attention(attn_orig)
-
         #相減查看差異
         result = abs( self.logo_laplacian_var(attn_tmp,False) - self.logo_laplacian_var(attn_orig_tmp,False) )
         result = result.sum()
-
         return result.item()
         
     #orig
@@ -206,18 +204,6 @@ class MutualSelfAttentionControlInversion(AttentionBase):
                 self.record_lap_var(sharpness,self.cur_att_layer // 2)
             return super().forward(q, k, v, sim, attn, is_cross, place_in_unet, num_heads, **kwargs),attn
         
-        ### new 
-        inject_larp = self.logo_laplacian_var(self.logo_attention(attn[:num_heads * self.ref_num]),save = False)
-        cur_larp = self.logo_laplacian_var(self.logo_attention(attn[num_heads * self.ref_num:]),save = False)
-        
-        if inject_larp >= cur_larp and self.check:
-            self.step_idx = list(range(0,self.cur_step))
-            print("stop inject v at ",self.cur_step)
-            logo_attn = self.logo_attention(attn[num_heads * self.ref_num:])
-            sharpness = self.logo_laplacian_var(logo_attn)
-            self.record_lap_var(sharpness,self.cur_att_layer // 2)
-            return super().forward(q, k, v, sim, attn, is_cross, place_in_unet, num_heads, **kwargs),attn
-        ### new
 
         out_c_ref = super().forward(q[:num_heads * self.ref_num], k[:num_heads * self.ref_num], v[:num_heads * self.ref_num], sim[:num_heads*self.ref_num][:num_heads*self.ref_num], attn[:num_heads*self.ref_num][:num_heads*self.ref_num], is_cross, place_in_unet, num_heads, **kwargs)
         if self.inject_v:
@@ -272,13 +258,3 @@ class MutualSelfAttentionControlInversion(AttentionBase):
         df = self.df_clearity[[0,1,2,3]].sum(axis=1)
         return df[step]
     
-    
-
-    # def check_s(self,id,filepath:str = None):
-    
-    #     #這邊要藉著取最大值作為Sampling時的threhold 
-    #     max_index = self.df_clearity["total"].idxmax()
-    #     max_value = self.df_clearity["total"].max()
-    #     self.df_clearity.to_excel(filepath, index=False)
-    #     print("max_index: ",max_index,"max_value: ",max_value)
-    #     return max_index, max_value

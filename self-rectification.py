@@ -123,11 +123,15 @@ def get_jpg_filenames(folder_path):
 # 圖片存放位置
 out_dir = "./workdir/exp/"
 
-texture_dir = './images/Texture'
-texture_name_list = get_jpg_filenames(texture_dir)
+#texture_dir = './images/Texture'
+#mask_dir = "./images/mask/"
+#logo_dir = "./images/logo/"
 
-logo_dir = "./images/logo/"
-mask_dir = "./images/mask/"
+texture_dir = './images/Texture_e3'
+logo_dir = "./images/University_logo/"
+mask_dir = "./images/University_logo_mask/"
+
+texture_name_list = get_jpg_filenames(texture_dir)
 logo_name_list = get_jpg_filenames(logo_dir)
 
 #加入noise擾動的量
