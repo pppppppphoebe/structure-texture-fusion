@@ -4,3 +4,7 @@ opencv-python
 einops
 omegaconf
 pytorch_lightning
+numpy
+Pillow
+tqdm
+scipy
