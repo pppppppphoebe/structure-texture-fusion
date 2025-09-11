@@ -1,10 +1,10 @@
 
 
 ## Introduction
-目標是：**輸入一張 Logo（含對應 Mask）與一張材質圖**，輸出一張**在形狀與顏色色上保留 Logo 原貌、同時注入材質紋理起伏**的融合影像。方法透過在擴散模型的 self-attention 中**嵌入 \(k,v\)** 來實作結構保留與加入材質特徵，達到**結構—紋理的平衡**。
+目標是**輸入一張 Logo（含對應 Mask）與一張材質圖**，輸出一張**在形狀與顏色色上保留 Logo 原貌、同時注入材質紋理起伏**的融合影像。方法透過在擴散模型的 self-attention 中**嵌入 \(k,v\)** 來實作結構保留與加入材質特徵，達到**結構—紋理的平衡**。
 
 ### Example
-| Logo (L) | Mask (M) | Texture (T) | Output |
+| Logo  | Mask | Texture | Output |
 |---|---|---|---|
 | ![set1 logo](workdir/example/img1/unitednations.jpg) | ![set1 mask](workdir/example/img1/unitednations_mask.png) | ![set1 texture](workdir/example/img1/hammered_matal1.jpg) | ![set1 out](workdir/example/img1/result_unitednations_hammered_matal1_.jpg) |
 | ![set1 logo](workdir/example/img2/reebok.jpg) | ![set1 mask](workdir/example/img2/reebok_mask.png) | ![set1 texture](workdir/example/img2/quilted_01.jpg) | ![set1 out](workdir/example/img2/result_quilted_01.jpg) |
