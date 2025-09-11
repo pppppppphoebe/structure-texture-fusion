@@ -51,7 +51,7 @@ texture_name = "fabric_09"
 
 ## Inference Options
 
-### 1) 單張推論：`main.py`
+### 1) 單張生成：`main.py`
 
 **用途**：指定單一 `(logo_name, texture_name)` 生成結果。  
 **在 `config_main.py` 需設定**：
@@ -67,7 +67,7 @@ python main.py
 
 ---
 
-### 2) 批次推論（按資料夾）：`main_all.py`
+### 2) 多張生成（按資料夾）：`main_all.py`
 
 **用途**：遍歷資料夾執行一批生成，不需逐一改檔名。  
 **在 `config_main.py` 需設定**：
@@ -110,5 +110,4 @@ python main_E6_all.py
 
 ## Notes  
 - **GPU 設定**：可用 `CUDA_VISIBLE_DEVICES` 指定 GPU；或於程式內設定 `device`。    
-
 ---
