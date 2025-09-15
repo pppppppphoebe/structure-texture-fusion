@@ -18,7 +18,7 @@ from masactrl.masactrl_utils import regiter_attention_editor_diffusers
 from masactrl.masactrl_inversion import MutualSelfAttentionControlInversion
 
 
-device = torch.device("cuda:1") if torch.cuda.is_available() else torch.device("cpu")
+device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 
 def save_values_to_txt(file_path, value1, value2, labels=("P1", "S1")):
     with open(file_path, "w") as f:
@@ -95,8 +95,9 @@ experiment_data = []
 model_path = "CompVis/stable-diffusion-v1-4"
 scheduler = DDIMScheduler(beta_start=0.00085, beta_end=0.012, beta_schedule="scaled_linear", clip_sample=False, set_alpha_to_one=False)
 model = MasaCtrlPipeline.from_pretrained(model_path, scheduler=scheduler).to(device)
-model.enable_model_cpu_offload(gpu_id=1)
-#model.enable_sequential_cpu_offload()
+
+model.enable_model_cpu_offload(gpu_id=0) #降低VRAM使用(約使用12G)
+#model.enable_sequential_cpu_offload() #降低VRAM使用(約使用8G)
 
 
 ## Stage1 : (a) Get Target Latent
@@ -133,8 +134,7 @@ start_code_ref, latents_list_ref, pred_latent = model.invert(ref_images, [""] * 
 start_code = torch.cat([start_code_ref, start_code_tgt])
 
 ## Stage3 : (b) Texture-Driven Sampling
-#editor = MutualSelfAttentionControl(50,  layer_idx=config_main.block7_attn+config_main.block8_attn+config_main.block9_attn, ref_num=ref_num,mask_path=config_main.logo_mask_path,is_save=True,save_path=os.path.join(out_dir, "inversion_{2}"),threshold=thres) #layer_idx=block1_attn
-editor = MutualSelfAttentionControl(50,  layer_idx=config_main.block8_attn+config_main.block9_attn, ref_num=ref_num,mask_path=config_main.logo_mask_path,is_save=True,save_path=os.path.join(out_dir, "inversion_{2}"),threshold=thres) #layer_idx=block1_attn
+editor = MutualSelfAttentionControl(50,  layer_idx=config_main.layer_idx, ref_num=ref_num,mask_path=config_main.logo_mask_path,is_save=True,save_path=os.path.join(out_dir, "inversion_{2}"),threshold=thres) #layer_idx=block1_attn
 regiter_attention_editor_diffusers(model, editor, controller = None)
 image_masactrl, pred_latent, latents_x = model([""] * (ref_num) + [""],latents=start_code,ref_intermediate_latents=latents_list_ref,return_intermediates=True)
 S1 = editor.step_idx[0]

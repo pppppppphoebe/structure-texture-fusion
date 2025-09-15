@@ -8,3 +8,8 @@ numpy
 Pillow
 tqdm
 scipy
+pandas
+huggingface-hub==0.25.2
+accelerate==1.8.1
+openpyxl
+scikit-image

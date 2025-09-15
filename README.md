@@ -107,7 +107,6 @@ python main_E6_all.py
 ```
 
 ---
-
 ## Notes  
-- **GPU 設定**：可用 `CUDA_VISIBLE_DEVICES` 指定 GPU；或於程式內設定 `device`。    
+- **VRAM <= 8G**：可使用 enable_sequential_cpu_offload() 避免記憶體不足。    
 ---

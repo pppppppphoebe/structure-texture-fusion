@@ -24,7 +24,7 @@ from masactrl.masactrl_utils import regiter_attention_editor_diffusers
 from tools.attention_utils import AttentionStore
 from masactrl.masactrl_inversion import MutualSelfAttentionControlInversion
 
-device = torch.device("cuda:1") if torch.cuda.is_available() else torch.device("cpu")
+device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 
 def save_values_to_txt(file_path, value1, value2, labels=("P1", "S1")):
     with open(file_path, "w") as f:
@@ -101,9 +101,9 @@ os.makedirs(out_dir, exist_ok=True)
 model_path = "CompVis/stable-diffusion-v1-4"
 scheduler = DDIMScheduler(beta_start=0.00085, beta_end=0.012, beta_schedule="scaled_linear", clip_sample=False, set_alpha_to_one=False)
 model = MasaCtrlPipeline.from_pretrained(model_path, scheduler=scheduler).to(device)
-model.enable_model_cpu_offload(gpu_id=1)
+model.enable_model_cpu_offload()
 
-model.enable_sequential_cpu_offload()
+#model.enable_sequential_cpu_offload()
 
 for logo_name in logo_name_list:
 
