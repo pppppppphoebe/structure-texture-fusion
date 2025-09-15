@@ -107,9 +107,9 @@ python main_E6_all.py
 ```
 
 **計算實驗結果相似度數值**：
--結果與Logo的相似度 : 在tools/E6_logo_score_all.py設定ROOT_FLODER(實驗結果的跟目錄)並執行。
--結果與材質的相似度 : 在tools/E6_texture_score_all.py設定ROOT_FLODER(實驗結果的跟目錄)並執行。
--數值會存放在ROOT_FLODER下的AllRersultLogoSim.xlsx和AllRersultTetxureSim.xlsx
+- 結果與Logo的相似度 : 在tools/E6_logo_score_all.py設定ROOT_FLODER(實驗結果的跟目錄)並執行。
+- 結果與材質的相似度 : 在tools/E6_texture_score_all.py設定ROOT_FLODER(實驗結果的跟目錄)並執行。
+- 數值會存放在ROOT_FLODER下的AllRersultLogoSim.xlsx和AllRersultTetxureSim.xlsx
 ---
 ## Notes  
 - **VRAM <= 8G**：可使用 enable_sequential_cpu_offload() 避免記憶體不足。    
