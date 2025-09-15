@@ -19,9 +19,9 @@ from metrics_core import (
 )
 
 # ================== 路徑設定（請依你的環境修改） ==================
-ROOT_LOGO_FOLDERS = r"./workdir/e6"   # 含多個 logo 的總資料夾
+ROOT_FOLDERS = r"./workdir/e6"   # 含多個 logo 的總資料夾
 TARGET_LOGO_DIR   = r"/images/logo"  # 放各 logo 原圖與 _mask.* 的資料夾
-ALL_SUMMARY_XLSX  = os.path.join(ROOT_LOGO_FOLDERS, "AllLogos_metrics_core.xlsx")
+ALL_SUMMARY_XLSX  = os.path.join(ROOT_FOLDERS, "AllRersultLogoSim.xlsx")
 IMAGE_SIZE = 512
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -155,8 +155,8 @@ def process_one_logo(logo_name, logo_folder, target_path):
 # ================== 入口：遍歷所有 logo ==================
 def main():
     print("Device:", DEVICE)
-    if not os.path.isdir(ROOT_LOGO_FOLDERS):
-        raise FileNotFoundError(f"找不到 ROOT_LOGO_FOLDERS：{ROOT_LOGO_FOLDERS}")
+    if not os.path.isdir(ROOT_FOLDERS):
+        raise FileNotFoundError(f"找不到 ROOT_FOLDERS：{ROOT_FOLDERS}")
     if not os.path.isdir(TARGET_LOGO_DIR):
         raise FileNotFoundError(f"找不到 TARGET_LOGO_DIR：{TARGET_LOGO_DIR}")
 
@@ -165,8 +165,8 @@ def main():
     agg_tables = {m: pd.DataFrame() for m in metrics}
 
     # 遍歷所有 logo 資料夾（只看第一層）
-    for logo_name in sorted(os.listdir(ROOT_LOGO_FOLDERS)):
-        logo_folder = os.path.join(ROOT_LOGO_FOLDERS, logo_name)
+    for logo_name in sorted(os.listdir(ROOT_FOLDERS)):
+        logo_folder = os.path.join(ROOT_FOLDERS, logo_name)
         if not os.path.isdir(logo_folder):
             continue
 

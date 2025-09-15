@@ -1,13 +1,13 @@
 ﻿# %%writefile recompute_all_logos_texture_metrics.py
 """
-遍歷 ROOT_LOGOS 目錄下的所有 logo 資料夾，逐一計算：
+遍歷 ROOT_FOLDERS 目錄下的所有 logo 資料夾，逐一計算：
   - SSIM_Full, SSIM_Patch
   - LPIPS_Full, LPIPS_Patch
   - CLIP_Full, CLIP_Patch
 每個 logo 會輸出一份 Excel（放在該 logo 資料夾內），
-同時在 ROOT_LOGOS 下彙整成 AllLogos_Texture.xlsx（欄為 (logo, material)，列為 P）。
+同時在 ROOT_FOLDERS 下彙整成 AllLogos_Texture.xlsx（欄為 (logo, material)，列為 P）。
 資料夾結構：
-ROOT_LOGOS/
+ROOT_FOLDERS/
   ├─ <logo_name>/
   │    ├─ <material_name>/
   │    │    ├─ <material_name>.jpg         # 該材質的參考圖
@@ -27,11 +27,11 @@ import piq  # pip install piq
 import torch.nn.functional as F
 
 # ===================== 參數設定 =====================
-ROOT_LOGOS   = r"./workdir/e6"            # 含多個 logo 的根路徑
+ROOT_FOLDERS   = r"./workdir/e6"            # 含多個 logo 的根路徑
 IMAGE_SIZE   = 512                         # 需為 PATCH_SIZE 的整數倍
 PATCH_SIZE   = 64
 CLIP_BACKBONE = "ViT-B/32"
-OUTPUT_ALL_XLSX = os.path.join(ROOT_LOGOS, "AllLogos_Texture.xlsx")
+OUTPUT_ALL_XLSX = os.path.join(ROOT_FOLDERS, "AllRersultTextureSim.xlsx")
 
 # 是否啟用 GramLoss（需額外 VGG 與較大算力；預設關）
 ENABLE_GRAM = False
@@ -245,8 +245,8 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Device:", device)
 
-    if not os.path.isdir(ROOT_LOGOS):
-        raise FileNotFoundError(f"找不到 ROOT_LOGOS: {ROOT_LOGOS}")
+    if not os.path.isdir(ROOT_FOLDERS):
+        raise FileNotFoundError(f"找不到 ROOT_FOLDERS: {ROOT_FOLDERS}")
 
     # 彙整表：每個 metric 一個 DataFrame，欄位為 MultiIndex (logo, material)
     METRIC_KEYS = ["SSIM_Full","SSIM_Patch","LPIPS_Full","LPIPS_Patch","CLIP_Full","CLIP_Patch"]
@@ -254,9 +254,9 @@ def main():
         METRIC_KEYS += ["GramLoss_Full","GramLoss_Patch"]
     agg_tables = {k: pd.DataFrame() for k in METRIC_KEYS}
 
-    logo_dirs = [d for d in sorted(os.listdir(ROOT_LOGOS)) if os.path.isdir(os.path.join(ROOT_LOGOS, d))]
+    logo_dirs = [d for d in sorted(os.listdir(ROOT_FOLDERS)) if os.path.isdir(os.path.join(ROOT_FOLDERS, d))]
     for logo_name in tqdm(logo_dirs, desc="Logos"):
-        logo_dir = os.path.join(ROOT_LOGOS, logo_name)
+        logo_dir = os.path.join(ROOT_FOLDERS, logo_name)
         try:
             per_tables, per_logo_xlsx = process_one_logo(logo_dir, device)
             print(f"{logo_name}: 輸出 {per_logo_xlsx}")
